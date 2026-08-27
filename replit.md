@@ -1,6 +1,6 @@
-# [Project name]
+# Telegram referral stars bot
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Telegram-бот для винагород за запрошення друзів, щоденних нагород, промокодів, завдань і заявок на вивід внутрішніх зірок.
 
 ## Run & Operate
 
@@ -10,6 +10,8 @@ _Replace the heading above with the project's name, and this line with one sente
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
+- Required secret: `TELEGRAM_BOT_TOKEN` — token from BotFather
+- Optional env: `REFERRAL_REWARD`, `DAILY_REWARD`, `MIN_WITHDRAWAL`, `TASK_REWARD`
 
 ## Stack
 
@@ -22,23 +24,34 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/src/telegram.ts` — Telegram polling worker, menus, user flows and admin flows
+- `lib/db/src/schema/index.ts` — users, balances, transactions, withdrawals, channels, tasks and promos
+- `artifacts/api-server/src/routes/` — health/API routes
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Telegram API is called with native `fetch` instead of a bot framework to keep the worker lightweight.
+- Long polling is used so the bot works without a public webhook URL.
+- Internal stars are stored as integer balances; withdrawal approval is manual in the Telegram admin panel.
+- Mandatory channel membership is checked through `getChatMember` and cached briefly to avoid unnecessary Telegram API calls.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Users receive a configurable star reward for each new referred user.
+- Balance includes the referral link, daily reward shortcut and promo-code shortcut.
+- Users can claim daily rewards, redeem promo codes, complete tasks, submit feedback and request withdrawals.
+- Leaderboard includes top balances plus total users and total withdrawn stars.
+- Admin access is limited to Telegram usernames `@xotvu` and `@F1eX007`.
+- Admins can review withdrawals, broadcast text, manage mandatory channels, create tasks and promo codes, view bot statistics, and save a welcome sticker by sending one to the bot.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- The user explicitly requested a Telegram bot, not a separate web design.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- The bot must be an administrator in required channels for membership checks to work reliably.
+- Admin users need to open the bot at least once before withdrawal notifications can be delivered to them.
 
 ## Pointers
 
