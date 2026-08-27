@@ -67,19 +67,40 @@ const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const ADMIN_USERNAMES = new Set(["xotvu", "f1ex007"]);
 const REFERRAL_REWARD = Number(process.env.REFERRAL_REWARD ?? 30);
 const DAILY_REWARD = Number(process.env.DAILY_REWARD ?? 10);
-const MIN_WITHDRAWAL = Number(process.env.MIN_WITHDRAWAL ?? 100);
+const MIN_WITHDRAWAL = Number(process.env.MIN_WITHDRAWAL ?? 15);
 const POLL_INTERVAL_MS = 900;
 
+function premiumEmoji(emojiId: string, fallback: string): string {
+  return `<tg-emoji emoji-id="${emojiId}">${fallback}</tg-emoji>`;
+}
+
+const EMOJI = {
+  star: premiumEmoji("5897692655273383739", "⭐"),
+  greetingStar: premiumEmoji("6037514847443227774", "⭐️"),
+  glowStar: premiumEmoji("5897920748101571572", "🌟"),
+  wallet: premiumEmoji("5215420556089776398", "👛"),
+  money: premiumEmoji("5262495450648300372", "💰"),
+  promoMoney: premiumEmoji("5287231198098117669", "💰"),
+  gift: premiumEmoji("5850323366476519158", "🎁"),
+  chat: premiumEmoji("5303138782004924588", "💬"),
+  rocket: premiumEmoji("5188481279963715781", "🚀"),
+  fire: premiumEmoji("5424972470023104089", "🔥"),
+  users: premiumEmoji("5247028483141438143", "😎"),
+  balance: premiumEmoji("5931368295545443065", "💸"),
+  withdraw: premiumEmoji("5445355530111437729", "📤"),
+  tasks: premiumEmoji("5197269100878907942", "✍️"),
+};
+
 const MENU = {
-  balance: "⭐ Баланс",
-  leaderboard: "🏆 Лідерборд",
+  balance: "💸 Баланс",
+  leaderboard: "🚀 Лідерборд",
   earn: "💰 Заробити зірки",
-  withdraw: "💸 Вивести зірки",
+  withdraw: "📤Вивести зірки",
   daily: "🎁 Щоденна винагорода",
   stats: "📊 Статистика",
   promo: "🎟 Промокод",
-  feedback: "💬 Відгуки",
-  tasks: "▣ Завдання",
+  feedback: "💬Відгуки",
+  tasks: "✍️Завдання",
   admin: "🔧 Адмін панель",
   back: "↩ Назад до меню",
 };
@@ -91,6 +112,7 @@ const adminMenu = {
   tasks: "🧩 Керування завданнями",
   promos: "🎟 Створити промокод",
   stats: "📈 Статистика бота",
+  feedback: "💬 Канал відгуків",
 };
 
 type InputState =
@@ -98,6 +120,7 @@ type InputState =
   | { type: "withdraw_details"; amount: number }
   | { type: "promo_redeem" }
   | { type: "feedback" }
+  | { type: "feedback_link" }
   | { type: "broadcast" }
   | { type: "channel"; step: 1 | 2 | 3; chatId?: string; title?: string }
   | { type: "task"; step: 1 | 2 | 3 | 4; title?: string; description?: string; link?: string }
@@ -170,11 +193,9 @@ async function answerCallback(callbackId: string, text?: string): Promise<void> 
 
 function mainMenu(isAdmin: boolean): ReplyMarkup {
   const keyboard = [
-    [{ text: MENU.balance }, { text: MENU.leaderboard }],
-    [{ text: MENU.earn }, { text: MENU.withdraw }],
-    [{ text: MENU.daily }, { text: MENU.stats }],
-    [{ text: MENU.promo }, { text: MENU.feedback }],
-    [{ text: MENU.tasks }],
+    [{ text: MENU.balance }, { text: MENU.earn }],
+    [{ text: MENU.withdraw }, { text: MENU.tasks }],
+    [{ text: MENU.feedback }, { text: MENU.leaderboard }],
   ];
   if (isAdmin) keyboard.push([{ text: MENU.admin }]);
   return { keyboard, resize_keyboard: true };
@@ -186,6 +207,7 @@ function adminKeyboard(): ReplyMarkup {
       [{ text: adminMenu.withdrawals }, { text: adminMenu.broadcast }],
       [{ text: adminMenu.channels }, { text: adminMenu.tasks }],
       [{ text: adminMenu.promos }, { text: adminMenu.stats }],
+      [{ text: adminMenu.feedback }],
       [{ text: MENU.back }],
     ],
     resize_keyboard: true,
@@ -338,7 +360,7 @@ async function showHome(message: TelegramMessage): Promise<void> {
   if (sticker) await sendSticker(message.chat.id, sticker);
   await sendMessage(
     message.chat.id,
-    `👋 Вітаю, <b>${escapeHtml(dbUser?.firstName ?? "друже")}!</b>\n\nЗапрошуй друзів і отримуй зірки ⭐\nТвоя реферальна нагорода: <b>${REFERRAL_REWARD} ⭐</b>`,
+    `${EMOJI.greetingStar} Вітаю, <b>${escapeHtml(dbUser?.firstName ?? "друже")}!</b>\n\n${EMOJI.fire}Запрошуй друзів і отримуй ${EMOJI.glowStar}\nТвоя реферальна нагорода: <b>${REFERRAL_REWARD} ${EMOJI.star}</b>`,
     mainMenu(isAdmin(user)),
   );
 }
@@ -346,18 +368,28 @@ async function showHome(message: TelegramMessage): Promise<void> {
 async function showBalance(message: TelegramMessage): Promise<void> {
   const user = await getUser(String(message.from?.id ?? message.chat.id));
   if (!user) return;
-  const link = `https://t.me/${botUsername}?start=ref_${user.telegramId}`;
   await sendMessage(
     message.chat.id,
-    `⭐ <b>Твій баланс</b>\n\nДоступно: <b>${user.balance} ⭐</b>\nЗароблено всього: ${user.totalEarned} ⭐\nВиведено: ${user.totalWithdrawn} ⭐\n\nЗапрошуй друзів за посиланням:\n<code>${link}</code>`,
+    `${EMOJI.star} <b>Твій баланс</b>\n\n${EMOJI.wallet} <b>${user.balance} ${EMOJI.star}</b>`,
     {
       inline_keyboard: [
         [
-          { text: "🎁 Забрати щоденну нагороду", callback_data: "daily" },
-          { text: "🎟 Ввести промокод", callback_data: "promo" },
+          { text: "🎁щоденна винагорода", callback_data: "daily" },
+          { text: "💰ввести промокод", callback_data: "promo" },
         ],
       ],
     },
+  );
+}
+
+async function showEarn(message: TelegramMessage): Promise<void> {
+  const user = await getUser(String(message.from?.id ?? message.chat.id));
+  if (!user) return;
+  const link = `https://t.me/${botUsername}?start=ref_${user.telegramId}`;
+  await sendMessage(
+    message.chat.id,
+    `${EMOJI.money} Запрошуй друзів за своїм посиланням нижче\n\n<code>${link}</code>\n\n${EMOJI.money} За кожного нового друга ти отримуєш ${REFERRAL_REWARD} ${EMOJI.star}`,
+    mainMenu(isAdmin(message.from)),
   );
 }
 
@@ -380,13 +412,13 @@ async function showLeaderboard(message: TelegramMessage): Promise<void> {
     ? leaders
         .map(
           (leader, index) =>
-            `${index + 1}. ${leader.username ? `@${escapeHtml(leader.username)}` : escapeHtml(leader.firstName)} — <b>${leader.balance} ⭐</b>`,
+            `${index + 1}. ${leader.username ? `@${escapeHtml(leader.username)}` : escapeHtml(leader.firstName)} — <b>${leader.balance} ${EMOJI.star}</b>`,
         )
         .join("\n")
     : "Поки що немає учасників.";
   await sendMessage(
     message.chat.id,
-    `🏆 <b>Лідерборд</b>\n\n${rows}\n\n👥 Користувачів у боті: <b>${total}</b>\n💸 Виведено всього: <b>${withdrawn} ⭐</b>`,
+    `${EMOJI.rocket} <b>Лідерборд</b>\n\n${rows}\n\n${EMOJI.users} Користувачів у боті: <b>${total}</b>\n${EMOJI.withdraw} Виведено всього: <b>${withdrawn} ${EMOJI.star}</b>`,
   );
 }
 
@@ -402,7 +434,26 @@ async function showStats(message: TelegramMessage): Promise<void> {
       .from(botUsers))[0]?.total ?? 0;
   await sendMessage(
     message.chat.id,
-    `📊 <b>Статистика</b>\n\n👥 Учасників: <b>${total}</b>\n⭐ Зароблено зірок: <b>${earned}</b>\n💸 Виведено: <b>${withdrawn}</b>`,
+    `📊 <b>Статистика</b>\n\n${EMOJI.users} Учасників: <b>${total}</b>\n${EMOJI.star} Зароблено зірок: <b>${earned}</b>\n${EMOJI.withdraw} Виведено: <b>${withdrawn} ${EMOJI.star}</b>`,
+  );
+}
+
+async function showFeedback(message: TelegramMessage): Promise<void> {
+  const feedbackLink = await getSetting("feedback_channel_link");
+  const buttons: InlineButton[][] = [];
+  if (feedbackLink) {
+    buttons.push([{ text: "💬 Відгуки", url: feedbackLink }]);
+  }
+  buttons.push([{ text: "✍️ Залишити відгук", callback_data: "feedback_write" }]);
+
+  await sendMessage(
+    message.chat.id,
+    `${EMOJI.chat} Переглянути відгуки ви можете нижче\n\n${
+      feedbackLink
+        ? "Відкрий канал відгуків кнопкою нижче."
+        : "Посилання на канал відгуків ще не налаштоване адміністратором."
+    }`,
+    { inline_keyboard: buttons },
   );
 }
 
@@ -429,7 +480,7 @@ async function claimDaily(message: TelegramMessage): Promise<void> {
     type: "daily",
     note: "Щоденна винагорода",
   });
-  await sendMessage(message.chat.id, `🎁 Нараховано <b>${DAILY_REWARD} ⭐</b>! Заходь завтра за новою нагородою.`);
+  await sendMessage(message.chat.id, `${EMOJI.gift} Нараховано <b>${DAILY_REWARD} ${EMOJI.star}</b>! Заходь завтра за новою нагородою.`);
 }
 
 async function startPromo(message: TelegramMessage): Promise<void> {
@@ -538,14 +589,31 @@ async function startWithdrawal(message: TelegramMessage): Promise<void> {
   const user = await getUser(String(message.from?.id ?? message.chat.id));
   if (!user) return;
   if (user.balance < MIN_WITHDRAWAL) {
-    await sendMessage(message.chat.id, `💸 Мінімальна сума для виводу — <b>${MIN_WITHDRAWAL} ⭐</b>.\nТвій баланс: ${user.balance} ⭐`);
+    await sendMessage(
+      message.chat.id,
+      `${EMOJI.money} Мінімальна сума для виводу — <b>${MIN_WITHDRAWAL} ${EMOJI.star}</b>\n\n${EMOJI.wallet}Твій баланс: ${user.balance} ${EMOJI.star}`,
+      mainMenu(isAdmin(message.from)),
+    );
     return;
   }
-  inputStates.set(message.chat.id, { type: "withdraw_amount" });
-  await sendMessage(message.chat.id, `💸 Введи суму для виводу (від ${MIN_WITHDRAWAL} до ${user.balance} ⭐):`, {
-    keyboard: [[{ text: "✖ Скасувати" }]],
-    resize_keyboard: true,
-  });
+  const amounts = [15, 25, 50, 100].filter(
+    (amount) => amount >= MIN_WITHDRAWAL && amount <= user.balance,
+  );
+  const amountRows: InlineButton[][] = [];
+  for (let index = 0; index < amounts.length; index += 2) {
+    amountRows.push(
+      amounts.slice(index, index + 2).map((amount) => ({
+        text: `${amount}⭐`,
+        callback_data: `withdraw_amount:${amount}`,
+      })),
+    );
+  }
+  amountRows.push([{ text: "✖ Скасувати", callback_data: "withdraw_cancel" }]);
+  await sendMessage(
+    message.chat.id,
+    `${EMOJI.money} Мінімальна сума для виводу — <b>${MIN_WITHDRAWAL} ${EMOJI.star}</b>\n\n${EMOJI.wallet}Твій баланс: ${user.balance} ${EMOJI.star}\n\nОбери суму для виводу:`,
+    { inline_keyboard: amountRows },
+  );
 }
 
 async function createWithdrawal(message: TelegramMessage, amount: number, details: string): Promise<void> {
@@ -637,6 +705,15 @@ async function startTaskWizard(message: TelegramMessage): Promise<void> {
   await sendMessage(message.chat.id, "🧩 Введи назву завдання:", { keyboard: [[{ text: "✖ Скасувати" }]], resize_keyboard: true });
 }
 
+async function startFeedbackLinkWizard(message: TelegramMessage): Promise<void> {
+  inputStates.set(message.chat.id, { type: "feedback_link" });
+  await sendMessage(
+    message.chat.id,
+    "💬 Введи посилання на канал відгуків (наприклад, https://t.me/your_channel):",
+    { keyboard: [[{ text: "✖ Скасувати" }]], resize_keyboard: true },
+  );
+}
+
 async function showChannelsAdmin(message: TelegramMessage): Promise<void> {
   const channels = await db.select().from(requiredChannels).orderBy(asc(requiredChannels.id));
   const text = channels.length
@@ -656,6 +733,16 @@ async function startPromoWizard(message: TelegramMessage): Promise<void> {
 }
 
 async function handleAdminInput(message: TelegramMessage, state: InputState, text: string): Promise<boolean> {
+  if (state.type === "feedback_link") {
+    if (!/^https?:\/\/\S+$/i.test(text)) {
+      await sendMessage(message.chat.id, "❌ Введи коректне посилання, що починається з http:// або https://.");
+      return true;
+    }
+    await setSetting("feedback_channel_link", text);
+    inputStates.delete(message.chat.id);
+    await sendMessage(message.chat.id, "✅ Посилання на канал відгуків збережено.", adminKeyboard());
+    return true;
+  }
   if (state.type === "broadcast") {
     await createBroadcast(message, text);
     return true;
@@ -795,15 +882,12 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
   switch (text) {
     case MENU.balance: await showBalance(message); break;
     case MENU.leaderboard: await showLeaderboard(message); break;
-    case MENU.earn: await sendMessage(message.chat.id, `💰 Запрошуй друзів за своїм посиланням у розділі «Баланс».\nЗа кожного нового друга ти отримуєш <b>${REFERRAL_REWARD} ⭐</b>.`, mainMenu(isAdmin(user))); break;
+    case MENU.earn: await showEarn(message); break;
     case MENU.withdraw: await startWithdrawal(message); break;
     case MENU.daily: await claimDaily(message); break;
     case MENU.stats: await showStats(message); break;
     case MENU.promo: await startPromo(message); break;
-    case MENU.feedback:
-      inputStates.set(message.chat.id, { type: "feedback" });
-      await sendMessage(message.chat.id, "💬 Напиши свій відгук одним повідомленням:", { keyboard: [[{ text: "✖ Скасувати" }]], resize_keyboard: true });
-      break;
+    case MENU.feedback: await showFeedback(message); break;
     case MENU.tasks: await showTasks(message); break;
     case MENU.admin:
       if (isAdmin(user)) await sendMessage(message.chat.id, "🔧 <b>Адмін панель</b>", adminKeyboard());
@@ -829,6 +913,7 @@ async function handleMessage(message: TelegramMessage): Promise<void> {
       break;
     case adminMenu.promos: if (isAdmin(user)) await startPromoWizard(message); break;
     case adminMenu.stats: if (isAdmin(user)) await showAdminStats(message); break;
+    case adminMenu.feedback: if (isAdmin(user)) await startFeedbackLinkWizard(message); break;
     case MENU.back: await showHome(message); break;
     default: await showHome(message);
   }
@@ -851,6 +936,36 @@ async function handleCallback(callback: TelegramCallback): Promise<void> {
   }
   if (data === "daily") { await answerCallback(callback.id); await claimDaily({ message_id: 0, chat: { id: chatId }, from: callback.from }); return; }
   if (data === "promo") { await answerCallback(callback.id); await startPromo({ message_id: 0, chat: { id: chatId }, from: callback.from }); return; }
+  if (data === "feedback_write") {
+    await answerCallback(callback.id);
+    inputStates.set(chatId, { type: "feedback" });
+    await sendMessage(chatId, "💬 Напиши свій відгук одним повідомленням:", {
+      keyboard: [[{ text: "✖ Скасувати" }]],
+      resize_keyboard: true,
+    });
+    return;
+  }
+  if (data === "withdraw_cancel") {
+    inputStates.delete(chatId);
+    await answerCallback(callback.id, "Скасовано");
+    await showHome({ message_id: 0, chat: { id: chatId }, from: callback.from });
+    return;
+  }
+  if (data.startsWith("withdraw_amount:")) {
+    const amount = Number(data.slice("withdraw_amount:".length));
+    const user = await getUser(String(callback.from.id));
+    if (!user || !Number.isInteger(amount) || amount < MIN_WITHDRAWAL || amount > user.balance) {
+      await answerCallback(callback.id, "Некоректна сума");
+      return;
+    }
+    inputStates.set(chatId, { type: "withdraw_details", amount });
+    await answerCallback(callback.id, `${amount} ⭐ обрано`);
+    await sendMessage(chatId, "Введи реквізити для виплати (номер картки, гаманець або інший спосіб):", {
+      keyboard: [[{ text: "✖ Скасувати" }]],
+      resize_keyboard: true,
+    });
+    return;
+  }
   if (data === "channel_add" && isAdmin(callback.from)) { await answerCallback(callback.id); await startChannelWizard({ message_id: 0, chat: { id: chatId }, from: callback.from }); return; }
   if (data.startsWith("channel_remove:") && isAdmin(callback.from)) {
     await db.update(requiredChannels).set({ active: false }).where(eq(requiredChannels.id, Number(data.slice(15))));

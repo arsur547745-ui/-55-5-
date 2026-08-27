@@ -11,7 +11,7 @@ Telegram-бот для винагород за запрошення друзів
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - Required env: `DATABASE_URL` — Postgres connection string
 - Required secret: `TELEGRAM_BOT_TOKEN` — token from BotFather
-- Optional env: `REFERRAL_REWARD`, `DAILY_REWARD`, `MIN_WITHDRAWAL`, `TASK_REWARD`
+- Optional env: `REFERRAL_REWARD`, `DAILY_REWARD`, `MIN_WITHDRAWAL` (default `15`), `TASK_REWARD`
 
 ## Stack
 
@@ -34,6 +34,7 @@ Telegram-бот для винагород за запрошення друзів
 - Long polling is used so the bot works without a public webhook URL.
 - Internal stars are stored as integer balances; withdrawal approval is manual in the Telegram admin panel.
 - Mandatory channel membership is checked through `getChatMember` and cached briefly to avoid unnecessary Telegram API calls.
+- Premium emoji are sent with Telegram HTML `tg-emoji` entities; keyboard labels keep Unicode fallbacks because Telegram does not parse message entities inside button text.
 
 ## Product
 
@@ -43,6 +44,7 @@ Telegram-бот для винагород за запрошення друзів
 - Leaderboard includes top balances plus total users and total withdrawn stars.
 - Admin access is limited to Telegram usernames `@xotvu` and `@F1eX007`.
 - Admins can review withdrawals, broadcast text, manage mandatory channels, create tasks and promo codes, view bot statistics, and save a welcome sticker by sending one to the bot.
+- Admins can set the feedback-channel link from the admin panel; users see it as a button on the feedback screen.
 
 ## User preferences
 
